@@ -1,0 +1,1604 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<title>Binance Futures – Full Trader Engine + PinBar Grid</title>
+<script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+body {
+  background: #0b0e11;
+  color: #eaecef;
+  font-family: Arial, sans-serif;
+  height: 100vh;
+  overflow: hidden;
+}
+#top {
+  padding: 12px;
+  background: #111;
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  height: 60px;
+  border-bottom: 1px solid #333;
+}
+input, select, button {
+  background: #181a20;
+  color: white;
+  border: 1px solid #333;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 14px;
+  cursor: pointer;
+}
+button:hover {
+  background: #252830;
+}
+#main {
+  display: flex;
+  height: calc(100vh - 60px);
+  gap: 0;
+  overflow: hidden;
+}
+#main > * {
+  min-width: 0;
+}
+#chart-container {
+  flex: 1;
+  height: 100%;
+  min-width: 0;
+  position: relative;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  outline: none !important;
+}
+#chart {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border: none !important;
+  outline: none !important;
+}
+#orderbook-panel {
+  width: 700px;
+  min-width: 700px;
+  flex-shrink: 0;
+  background: #111;
+  padding: 10px;
+  font-family: monospace;
+  font-size: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+  border-left: 1px solid #333;
+  transition: all 0.2s ease;
+}
+#orderbook-panel.hidden {
+  display: none !important;
+}
+#togglePanelBtn {
+  background: #333;
+  color: #ccc;
+  font-size: 11px;
+  padding: 6px 12px;
+  border: 1px solid #555;
+  border-radius: 6px;
+  cursor: pointer;
+}
+#controls {
+  background: #222;
+  padding: 8px 12px;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 11px;
+  display: none;
+}
+#controls .top-row,
+#controls .bottom-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#controls label {
+  white-space: nowrap;
+  font-weight: 700;
+  color: #bbb;
+  font-size: 10px;
+}
+#controls input[type=text],
+#controls input[type=number],
+#controls select {
+  background: #333;
+  border: 1px solid #555;
+  color: #eee;
+  padding: 4px 8px;
+  font-size: 11px;
+  border-radius: 4px;
+  width: 100%;
+}
+#controls button {
+  background: linear-gradient(135deg, #4caf50, #388e3c);
+  border: none;
+  padding: 6px 12px;
+  font-size: 11px;
+  border-radius: 6px;
+  color: white;
+  cursor: pointer;
+  white-space: nowrap;
+  width: 100%;
+}
+#stats {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-weight: 600;
+  color: #999;
+  font-size: 10px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 10px;
+  table-layout: fixed;
+}
+thead {
+  background: #222;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+tbody tr {
+  height: 16px;
+  line-height: 1;
+}
+td {
+  padding: 0 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+}
+#bids th:nth-child(1), #bids td:nth-child(1),
+#asks th:nth-child(1), #asks td:nth-child(1) { width: 45px; min-width: 45px; }
+#bids th:nth-child(2), #bids td:nth-child(2),
+#asks th:nth-child(2), #asks td:nth-child(2) { width: 85px; min-width: 85px; }
+#bids th:nth-child(3), #bids td:nth-child(3),
+#asks th:nth-child(3), #asks td:nth-child(3) { width: 70px; min-width: 70px; }
+#bids th:nth-child(4), #bids td:nth-child(4),
+#asks th:nth-child(4), #asks td:nth-child(4) { width: 80px; min-width: 80px; }
+#bids th:nth-child(5), #bids td:nth-child(5),
+#asks th:nth-child(5), #asks td:nth-child(5) { width: 50px; min-width: 50px; }
+#bids th, #bids td { color: #4caf50; text-align: right; }
+#asks th, #asks td { color: #f44336; text-align: right; }
+tr.highlight { background-color: #333; font-weight: bold; }
+
+/* === СЕТКА ПИНБАРОВ === */
+#signal-panel {
+  padding: 8px;
+  background: #0f1215;
+  font-size: 10px;
+  border-radius: 6px;
+}
+#pinbar-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 8px 0 0 0;
+}
+.pinbar-cell {
+  background: #1a1d21;
+  border: 1px solid #333;
+  border-radius: 4px;
+  padding: 6px 4px;
+  text-align: center;
+  cursor: help;
+  transition: all 0.2s;
+  position: relative;
+  min-height: 50px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+}
+.pinbar-cell:hover { 
+  border-color: #666; 
+  background: #22252a;
+}
+.pinbar-cell .tf { 
+  font-weight: bold; 
+  color: #aaa; 
+  font-size: 9px;
+  margin-bottom: 3px;
+}
+.pinbar-cell .status { 
+  font-size: 18px; 
+  line-height: 1; 
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.pinbar-cell .status .bull { color: #00ff99; }
+.pinbar-cell .status .bear { color: #ff4d4d; }
+.pinbar-cell .status .none { color: #555; }
+.pinbar-cell .age { 
+  color: #666; 
+  font-size: 8px; 
+  margin-top: 3px;
+  white-space: nowrap;
+}
+.pinbar-cell .prev-indicator {
+  font-size: 10px;
+  margin-left: 3px;
+}
+.pinbar-cell .prev-indicator.bull { color: #00ff99; }
+.pinbar-cell .prev-indicator.bear { color: #ff4d4d; }
+.pinbar-cell .live-dot {
+  color: #00ff99;
+  font-size: 8px;
+  margin-left: 2px;
+}
+
+.long { color: #00ff99; }
+.short { color: #ff4d4d; }
+.flat { color: #aaa; }
+#orderbook-tables {
+  display: flex;
+  gap: 10px;
+  overflow: hidden;
+  white-space: nowrap;
+  flex: 1;
+  min-height: 0;
+}
+.auto-btn {
+  background: linear-gradient(135deg, #2196f3, #1976d2);
+}
+.auto-btn.active {
+  background: linear-gradient(135deg, #ff9800, #f57c00);
+  box-shadow: 0 0 8px rgba(255, 152, 0, 0.6);
+}
+h2 {
+  font-size: 13px;
+  margin: 0;
+  padding: 4px 0;
+  color: #fff;
+}
+@media (max-width: 1000px) {
+  #main { flex-direction: column; }
+  #orderbook-panel { width: 100%; min-width: 100%; border-left: none; border-top: 1px solid #333; height: 50%; }
+  #chart-container { height: 50%; }
+}
+</style>
+</head>
+<body>
+<div id="top">
+  <input type="text" id="symbolInput" placeholder="Введите монету (BTCUSDT...)" list="symbols" />
+  <datalist id="symbols"></datalist>
+  <select id="tf">
+    <option value="1m">1m</option>
+    <option value="5m" selected>5m</option>
+    <option value="15m">15m</option>
+    <option value="1h">1h</option>
+    <option value="1d">1d</option>
+  </select>
+  <button onclick="start()">START</button>
+  <button id="toggleOrderBookBtn">📊 Стакан</button>
+  <div id="status" style="color:#aaa;"></div>
+</div>
+<div id="main">
+  <div id="chart-container">
+    <div id="chart" style="width:100%; height:100%;"></div>
+  </div>
+  <div id="orderbook-panel">
+    <button id="togglePanelBtn">Настройки стакана</button>
+    <div id="controls">
+      <div class="top-row">
+        <label>Мин. кол-во:</label>
+        <input id="minQtyInput" type="number" min="0" step="any" value="0" />
+        <label>Подсветка &gt;:</label>
+        <input id="highlightQtyInput" type="number" min="0" step="any" value="0" />
+        <button id="loadOrderBookBtn">Загрузить</button>
+      </div>
+      <div class="bottom-row">
+        <div id="stats">Средний объём: <span id="avgVol">0</span></div>
+        <label>Коэф. автофильтра:</label>
+        <input id="coefInput" type="number" min="0" step="any" value="1" />
+        <button id="autoFilterBtn">Авто фильтр</button>
+        <label>Автофильтр (50 ордеров):</label>
+        <button id="smartFilterBtn" class="auto-btn">Авто 50 ВЫКЛ</button>
+        <label>Коэф. подсветки:</label>
+        <input id="highlightCoefInput" type="number" min="0" step="0.1" value="1" />
+        <label>Авто подсветка:</label>
+        <button id="autoHighlightBtn" class="auto-btn">Авто подсветка ВЫКЛ</button>
+        <button id="exportBtn">💾 Сохранить в TXT</button>
+      </div>
+    </div>
+    
+    <!-- === ПАНЕЛЬ СИГНАЛОВ С СЕТКОЙ ПИНБАРОВ === -->
+    <div id="signal-panel">
+      <b>Сигнал</b><br>
+      <div id="signal">—</div>
+      
+      <!-- Сетка пинбаров -->
+      <div style="margin-top:8px; border-top:1px solid #333; padding-top:6px;">
+        <b style="color:#aaa; font-size:9px;">Пинбары (текущая / пред.):</b>
+        <div id="pinbar-grid">
+          <div class="pinbar-cell" data-tf="5m"><span class="tf">5m</span><span class="status"><span class="none">⚪</span></span><span class="age"></span></div>
+          <div class="pinbar-cell" data-tf="15m"><span class="tf">15m</span><span class="status"><span class="none">⚪</span></span><span class="age"></span></div>
+          <div class="pinbar-cell" data-tf="30m"><span class="tf">30m</span><span class="status"><span class="none">⚪</span></span><span class="age"></span></div>
+          <div class="pinbar-cell" data-tf="1h"><span class="tf">1h</span><span class="status"><span class="none">⚪</span></span><span class="age"></span></div>
+          <div class="pinbar-cell" data-tf="2h"><span class="tf">2h</span><span class="status"><span class="none">⚪</span></span><span class="age"></span></div>
+          <div class="pinbar-cell" data-tf="1d"><span class="tf">1d</span><span class="status"><span class="none">⚪</span></span><span class="age"></span></div>
+        </div>
+      </div>
+    </div>
+    
+    <h2>📡 Стакан: <span id="symbol">ETHUSDT</span></h2>
+    <div id="orderbook-tables">
+      <table id="bids">
+        <thead><tr><th>⏱</th><th>Цена</th><th>Кол-во</th><th>Сумма</th><th>%</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <table id="asks">
+        <thead><tr><th>⏱</th><th>Цена</th><th>Кол-во</th><th>Сумма</th><th>%</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+<script>
+// === ГЛОБАЛЫ ===
+let chart = null;
+let candleSeries = null;
+let ema50Series = null;
+let data = [];
+let wsKline = null;
+let allSymbols = [];
+// === ORDERBOOK GLOBALS ===
+let symbol = 'ethusdt';
+const maxRows = 200;
+let autoFilterActive = false;
+let autoFilterInterval = null;
+let smartFilterActive = false;
+let autoHighlightActive = false;
+let depth = { bids: {}, asks: {} };
+let trackedTimestamps = { bids: {}, asks: {} };
+let lastUpdateId = 0;
+let bestBid = 0;
+let bestAsk = 0;
+let wsDepth = null;
+let wsTrades = null;
+let reconnectingDepth = false;
+let reconnectingTrades = false;
+let lastPrice = 0;
+const askRows = [];
+const bidRows = [];
+let highlightedLines = [];
+const TARGET_ORDERS_COUNT = 50;
+
+// === ГЛОБАЛ ДЛЯ ПИНБАРОВ ===
+let lastPinbarUpdate = 0;
+const PINBAR_TIMEFRAMES = ['5m', '15m', '30m', '1h', '2h', '1d'];
+const WICK_LOOKBACK = 20;
+const ZONE_LOOKBACK = 10;
+const MIN_CANDLES_NEEDED = WICK_LOOKBACK + ZONE_LOOKBACK + 2;
+
+// === ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ===
+function body(c) { return Math.abs(c.close - c.open); }
+function range(c) { return c.high - c.low; }
+function upperWick(c) { return c.high - Math.max(c.open, c.close); }
+function lowerWick(c) { return Math.min(c.open, c.close) - c.low; }
+function isUptrend(arr, i, lookback = 3) {
+  if (i < lookback) return false;
+  for (let j = i - lookback + 1; j <= i; j++) {
+    if (arr[j].close <= arr[j - 1].close) return false;
+  }
+  return true;
+}
+function isDowntrend(arr, i, lookback = 3) {
+  if (i < lookback) return false;
+  for (let j = i - lookback + 1; j <= i; j++) {
+    if (arr[j].close >= arr[j - 1].close) return false;
+  }
+  return true;
+}
+function nearEqual(a, b, tolerance = 0.001) {
+  return Math.abs(a - b) <= tolerance * Math.max(Math.abs(a), Math.abs(b));
+}
+function getMinMove(price) {
+  const abs = Math.abs(price);
+  if (abs >= 1000) return 0.1;
+  if (abs >= 1) return 0.01;
+  if (abs >= 0.1) return 0.0001;
+  if (abs >= 0.01) return 0.00001;
+  if (abs >= 0.001) return 0.000001;
+  if (abs >= 0.0001) return 0.0000001;
+  return 0.00000001;
+}
+async function applyPriceFormatFromTicker(symbol) {
+  try {
+    const res = await fetch(`https://fapi.binance.com/fapi/v1/ticker/price?symbol=${symbol}`);
+    if (!res.ok) throw new Error('Failed to fetch ticker price');
+    const { price } = await res.json();
+    let precision = 0;
+    if (price.includes('.')) {
+      precision = price.split('.')[1].length;
+    }
+    const minMove = Math.pow(10, -precision);
+    candleSeries.applyOptions({
+      priceFormat: {
+        type: 'price',
+        minMove: minMove,
+        precision: precision
+      }
+    });
+  } catch (e) {
+    console.warn('Не удалось получить точность из /ticker/price, используем fallback:', e);
+    const refPrice = data.length > 0 ? data[data.length - 1].close : 1;
+    const minMove = getMinMove(refPrice);
+    const precision = Math.max(0, -Math.floor(Math.log10(minMove)));
+    candleSeries.applyOptions({
+      priceFormat: {
+        type: 'price',
+        minMove: minMove,
+        precision: precision
+      }
+    });
+  }
+}
+
+// === ПАТТЕРНЫ ===
+function detectPatterns(arr, i) {
+  const patterns = [];
+  const c = arr[i];
+  const a = arr[i - 1];
+  const b = arr[i - 2];
+  const d = arr[i - 3];
+  if (!c) return patterns;
+  const r = range(c);
+  const bd = body(c);
+  const uw = upperWick(c);
+  const lw = lowerWick(c);
+  if (bd <= 0.1 * r) {
+    patterns.push('Doji');
+    if (uw > 2 * bd && lw > 2 * bd) patterns.push('Long-Legged Doji');
+    else if (nearEqual(uw, 0) && lw > 0.7 * r) patterns.push('Dragonfly Doji');
+    else if (nearEqual(lw, 0) && uw > 0.7 * r) patterns.push('Gravestone Doji');
+  }
+  if (bd < 0.3 * r && uw > bd && lw > bd) patterns.push('Spinning Top');
+  if (lw >= 2 * bd && uw <= 0.2 * bd && isDowntrend(arr, i - 1)) patterns.push('Hammer');
+  if (uw >= 2 * bd && lw <= 0.2 * bd && isDowntrend(arr, i - 1)) patterns.push('Inverted Hammer');
+  if (c.open === c.low && c.close === c.high && c.close > c.open) patterns.push('Bullish Marubozu');
+  if (lw >= 2 * bd && uw <= 0.2 * bd && isUptrend(arr, i - 1)) patterns.push('Hanging Man');
+  if (uw >= 2 * bd && lw <= 0.2 * bd && isUptrend(arr, i - 1)) patterns.push('Shooting Star');
+  if (c.open === c.high && c.close === c.low && c.close < c.open) patterns.push('Bearish Marubozu');
+  if (a && c.close > c.open && a.close < a.open) {
+    if (c.open < a.close && c.close > a.open) patterns.push('Bullish Engulfing');
+    if (c.open > a.close && c.close < a.open && bd < 0.3 * body(a)) patterns.push('Bullish Harami');
+    if (bd <= 0.1 * r) patterns.push('Harami Cross');
+  }
+  if (a && c.close < c.open && a.close > a.open) {
+    if (c.open > a.close && c.close < a.open) patterns.push('Bearish Engulfing');
+    if (c.open < a.close && c.close > a.open && bd < 0.3 * body(a)) patterns.push('Bearish Harami');
+  }
+  if (a && a.close < a.open && c.close > c.open) {
+    if (c.open < a.low && c.close > a.open + 0.5 * (a.close - a.open)) patterns.push('Piercing Line');
+  }
+  if (a && a.close > a.open && c.close < c.open) {
+    if (c.open > a.high && c.close < a.open - 0.5 * (a.open - a.close)) patterns.push('Dark Cloud Cover');
+  }
+  if (a) {
+    if (nearEqual(c.low, a.low, 0.001) && isDowntrend(arr, i - 1)) patterns.push('Tweezer Bottom');
+    if (nearEqual(c.high, a.high, 0.001) && isUptrend(arr, i - 1)) patterns.push('Tweezer Top');
+  }
+  if (b && b.close < b.open && c.close > c.open && a) {
+    const smallBodyA = body(a) < 0.3 * Math.max(body(b), body(c));
+    const gapDown = a.low < b.low;
+    const closesAboveMid = c.close > (b.open + b.close) / 2;
+    if (smallBodyA && gapDown && closesAboveMid) {
+      if (Math.abs(a.open - a.close) <= 0.1 * range(a)) patterns.push('Morning Doji Star');
+      else patterns.push('Morning Star');
+    }
+  }
+  if (b && b.close > b.open && c.close < c.open && a) {
+    const smallBodyA = body(a) < 0.3 * Math.max(body(b), body(c));
+    const gapUp = a.high > b.high;
+    const closesBelowMid = c.close < (b.open + b.close) / 2;
+    if (smallBodyA && gapUp && closesBelowMid) {
+      if (Math.abs(a.open - a.close) <= 0.1 * range(a)) patterns.push('Evening Doji Star');
+      else patterns.push('Evening Star');
+    }
+  }
+  if (b && d) {
+    const threeWhite = b.close > b.open && a.close > a.open && c.close > c.open &&
+      b.open > d.close && a.open > b.open && c.open > a.open &&
+      b.close > d.close && a.close > b.close && c.close > a.close;
+    if (threeWhite) patterns.push('Three White Soldiers');
+    const threeBlack = b.close < b.open && a.close < a.open && c.close < c.open &&
+      b.open < d.close && a.open < b.open && c.open < a.open &&
+      b.close < d.close && a.close < b.close && c.close < a.close;
+    if (threeBlack) patterns.push('Three Black Crows');
+  }
+  if (b) {
+    if (b.close < b.open && a.close > a.open && c.close > c.open) {
+      if (a.open > b.close && a.close < b.open && c.close > b.open) patterns.push('Three Inside Up');
+    }
+    if (b.close > b.open && a.close < a.open && c.close < c.open) {
+      if (a.open < b.close && a.close > b.open && c.close < b.open) patterns.push('Three Inside Down');
+    }
+    if (b.close < b.open && a.close > a.open && c.close > c.open) {
+      if (a.open < b.close && a.close > b.open && c.close > a.high) patterns.push('Three Outside Up');
+    }
+    if (b.close > b.open && a.close < a.open && c.close < c.open) {
+      if (a.open > b.close && a.close < b.open && c.close < a.low) patterns.push('Three Outside Down');
+    }
+  }
+  if (b && d) {
+    const uptrendContext = d.close > d.open && c.close > d.close;
+    const downtrendContext = d.close < d.open && c.close < d.close;
+    const middleSmall = [b, a].every(x => body(x) < 0.3 * body(d) && x.high < d.high && x.low > d.low);
+    if (uptrendContext && middleSmall && c.close > d.high) patterns.push('Rising Three Methods');
+    if (downtrendContext && middleSmall && c.close < d.low) patterns.push('Falling Three Methods');
+  }
+  return patterns;
+}
+
+// === ФУНКЦИЯ ОБНАРУЖЕНИЯ ПИНБАРА (ПОЛНАЯ ЛОГИКА) ===
+function detectPinBar(candles, index) {
+  if (index < WICK_LOOKBACK || !candles[index]) return null;
+  
+  const c = candles[index];
+  const open = c.open;
+  const high = c.high;
+  const low = c.low;
+  const close = c.close;
+  
+  const bodySize = Math.abs(close - open);
+  const upperWickSize = high - Math.max(open, close);
+  const lowerWickSize = Math.min(open, close) - low;
+  const candleRange = high - low;
+  
+  if (candleRange === 0) return null;
+  
+  const isSmallBody = bodySize <= candleRange * 0.4;
+  if (!isSmallBody) return null;
+  
+  let upperSum = 0;
+  let lowerSum = 0;
+  const startIdx = index - WICK_LOOKBACK;
+  
+  for (let i = startIdx; i < index; i++) {
+    const prev = candles[i];
+    upperSum += prev.high - Math.max(prev.open, prev.close);
+    lowerSum += Math.min(prev.open, prev.close) - prev.low;
+  }
+  
+  const avgUpperWick = upperSum / WICK_LOOKBACK;
+  const avgLowerWick = lowerSum / WICK_LOOKBACK;
+  
+  const isBullishGeometry = (
+    lowerWickSize >= bodySize * 2 &&
+    lowerWickSize >= avgLowerWick
+  );
+  
+  const isBearishGeometry = (
+    upperWickSize >= bodySize * 2 &&
+    upperWickSize >= avgUpperWick
+  );
+  
+  if (!isBullishGeometry && !isBearishGeometry) return null;
+  
+  let isBullish = isBullishGeometry;
+  let isBearish = isBearishGeometry;
+  
+  if (isBullish && isBearish) {
+    if (lowerWickSize > upperWickSize) {
+      isBearish = false;
+    } else {
+      isBullish = false;
+    }
+  }
+  
+  if (isBullish) {
+    for (let j = 1; j <= ZONE_LOOKBACK; j++) {
+      const prevIdx = index - j;
+      if (prevIdx < 0) break;
+      if (candles[prevIdx].low <= low) {
+        isBullish = false;
+        break;
+      }
+    }
+  }
+  
+  if (isBearish) {
+    for (let j = 1; j <= ZONE_LOOKBACK; j++) {
+      const prevIdx = index - j;
+      if (prevIdx < 0) break;
+      if (candles[prevIdx].high >= high) {
+        isBearish = false;
+        break;
+      }
+    }
+  }
+  
+  if (isBullish) return 'bull';
+  if (isBearish) return 'bear';
+  return null;
+}
+
+// === ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ДЛЯ ВРЕМЕНИ ===
+function formatCandleTime(timestamp, tf) {
+  const date = new Date(timestamp);
+  if (['1d', '1w', '1M'].includes(tf)) {
+    return date.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' });
+  }
+  return date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+}
+
+function getTfDurationMs(tf) {
+  const map = { 
+    '1m': 60000, 
+    '5m': 300000, 
+    '15m': 900000, 
+    '30m': 1800000, 
+    '1h': 3600000, 
+    '2h': 7200000, 
+    '1d': 86400000 
+  };
+  return map[tf] || 300000;
+}
+
+// === ЗАГРУЗКА ПИНБАРОВ ПО ТАЙМФРЕЙМАМ ===
+async function fetchPinbarsForTimeframes(sym) {
+  const results = {};
+  
+  for (const tf of PINBAR_TIMEFRAMES) {
+    try {
+      const url = `https://fapi.binance.com/fapi/v1/klines?symbol=${sym.toUpperCase()}&interval=${tf}&limit=${MIN_CANDLES_NEEDED}`;
+      const res = await fetch(url);
+      const data = await res.json();
+      
+      if (!data || data.length < MIN_CANDLES_NEEDED) {
+        results[tf] = { current: null, prev: null, currentTime: null, prevTime: null, isCurrentClosed: false };
+        continue;
+      }
+      
+      const candles = data.map(k => ({
+        time: k[0],
+        open: parseFloat(k[1]),
+        high: parseFloat(k[2]),
+        low: parseFloat(k[3]),
+        close: parseFloat(k[4]),
+        volume: parseFloat(k[5])
+      }));
+      
+      const currentCandle = candles[candles.length - 1];
+      const prevCandle = candles[candles.length - 2];
+      
+      const now = Date.now();
+      const tfDuration = getTfDurationMs(tf);
+      const isCurrentClosed = currentCandle ? (now - currentCandle.time >= tfDuration) : false;
+      
+      results[tf] = {
+        current: currentCandle ? detectPinBar(candles, candles.length - 1) : null,
+        prev: prevCandle ? detectPinBar(candles, candles.length - 2) : null,
+        currentTime: currentCandle ? formatCandleTime(currentCandle.time, tf) : null,
+        prevTime: prevCandle ? formatCandleTime(prevCandle.time, tf) : null,
+        isCurrentClosed: isCurrentClosed
+      };
+    } catch (e) {
+      console.warn(`PinBar ${sym} ${tf}:`, e);
+      results[tf] = { current: null, prev: null, currentTime: null, prevTime: null, isCurrentClosed: false };
+    }
+    await new Promise(r => setTimeout(r, 40));
+  }
+  
+  return results;
+}
+
+// === ОТРИСОВКА СЕТКИ ПИНБАРОВ ===
+function renderPinbarGrid(pinbars) {
+  PINBAR_TIMEFRAMES.forEach(tf => {
+    const cell = document.querySelector(`.pinbar-cell[data-tf="${tf}"]`);
+    if (!cell) return;
+    
+    const pb = pinbars[tf];
+    if (!pb) return;
+    
+    const statusEl = cell.querySelector('.status');
+    const ageEl = cell.querySelector('.age');
+    
+    let currentHtml = '';
+    if (pb.current) {
+      const symbol = pb.current === 'bull' ? '🟢' : '🔴';
+      const cls = pb.current === 'bull' ? 'bull' : 'bear';
+      currentHtml = `<span class="${cls}">${symbol}</span>`;
+    } else {
+      currentHtml = '<span class="none">⚪</span>';
+    }
+    
+    if (pb.prev) {
+      const prevSymbol = pb.prev === 'bull' ? '🟢' : '🔴';
+      const prevCls = pb.prev === 'bull' ? 'bull' : 'bear';
+      currentHtml += `<span class="prev-indicator ${prevCls}" title="Пред: ${pb.prev.toUpperCase()}">${prevSymbol}</span>`;
+    }
+    
+    statusEl.innerHTML = currentHtml;
+    
+    if (pb.currentTime) {
+      const liveDot = !pb.isCurrentClosed ? '<span class="live-dot">●</span>' : '';
+      const prevTimeStr = pb.prevTime ? ` | ${pb.prevTime}` : '';
+      ageEl.innerHTML = `<small style="color:#666">${pb.currentTime}${liveDot}${prevTimeStr}</small>`;
+      ageEl.title = `Текущая: ${pb.currentTime} | Пред: ${pb.prevTime || '—'}`;
+    } else {
+      ageEl.textContent = '';
+    }
+    
+    let tooltip = `📊 ${tf}:\n`;
+    tooltip += `• Текущая: ${pb.current ? pb.current.toUpperCase() : '—'} ${pb.currentTime || ''}\n`;
+    tooltip += `• Предыдущая: ${pb.prev ? pb.prev.toUpperCase() : '—'} ${pb.prevTime || ''}`;
+    cell.title = tooltip;
+  });
+}
+
+// === ОБНОВЛЕНИЕ СЕТКИ ПИНБАРОВ ===
+async function updatePinbarGrid(sym) {
+  if (!sym) return;
+  
+  const now = Date.now();
+  if (now - lastPinbarUpdate < 10000) return;
+  lastPinbarUpdate = now;
+  
+  const grid = document.getElementById('pinbar-grid');
+  if (grid) grid.style.opacity = '0.6';
+  
+  try {
+    const pinbars = await fetchPinbarsForTimeframes(sym);
+    renderPinbarGrid(pinbars);
+    
+    const signalText = document.getElementById('signal').textContent;
+    if (signalText.includes('LONG') && pinbars['1h']?.current === 'bull') {
+      document.getElementById('signal').innerHTML += '<br><small style="color:#00ff99">✓ Подтверждено 1h</small>';
+    } else if (signalText.includes('SHORT') && pinbars['1h']?.current === 'bear') {
+      document.getElementById('signal').innerHTML += '<br><small style="color:#ff4d4d">✓ Подтверждено 1h</small>';
+    }
+  } catch (e) {
+    console.error('Ошибка обновления пинбаров:', e);
+  } finally {
+    if (grid) grid.style.opacity = '1';
+  }
+}
+
+// === ИНИЦИАЛИЗАЦИЯ ГРАФИКА ===
+function initChart() {
+  if (typeof LightweightCharts === 'undefined') {
+    document.getElementById('status').textContent = '❌ Библиотека графика не загрузилась';
+    return false;
+  }
+  const container = document.getElementById('chart');
+  chart = LightweightCharts.createChart(container, {
+    layout: { background: { color: '#0b0e11' }, textColor: '#eaecef' },
+    grid: { vertLines: { color: '#222' }, horzLines: { color: '#222' } },
+    timeScale: { borderColor: '#333', timeVisible: true },
+    leftPriceScale: {
+      visible: false,
+      borderVisible: false,
+      entireTextOnly: true,
+      scaleMargins: { top: 0, bottom: 0 },
+      minimumWidth: 0
+    },
+    rightPriceScale: {
+      minimumWidth: 150,
+      visible: true,
+      borderVisible: true,
+      scaleMargins: { top: 0, bottom: 0 }
+    },
+    crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+    width: container.clientWidth,
+    height: container.clientHeight
+  });
+  candleSeries = chart.addCandlestickSeries({
+    upColor: '#00ff99',
+    downColor: '#ff4d4d',
+    crosshairMarkerVisible: false
+  });
+  ema50Series = chart.addLineSeries({
+    color: '#ffaa00',
+    lineWidth: 1,
+    crosshairMarkerVisible: false
+  });
+  window.addEventListener('resize', () => {
+    if (chart) {
+      const container = document.getElementById('chart-container');
+      chart.applyOptions({
+        width: container.clientWidth,
+        height: container.clientHeight
+      });
+    }
+  });
+  return true;
+}
+
+async function loadSymbols() {
+  try {
+    const res = await fetch('https://fapi.binance.com/fapi/v1/ticker/price');
+    if (!res.ok) throw new Error('Network error');
+    const tickers = await res.json();
+    allSymbols = tickers
+      .map(t => t.symbol)
+      .filter(sym => sym.endsWith('USDT') && !sym.includes('_'))
+      .sort();
+    const datalist = document.getElementById('symbols');
+    datalist.innerHTML = allSymbols.map(s => `<option value="${s}">`).join('');
+  } catch (e) {
+    console.warn('Fallback на популярные пары:', e);
+    allSymbols = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'XRPUSDT', 'ADAUSDT', 'DOGEUSDT', 'BNBUSDT', 'AVAXUSDT', 'MATICUSDT', 'LINKUSDT'];
+    document.getElementById('symbols').innerHTML = allSymbols.map(s => `<option value="${s}">`).join('');
+  }
+}
+
+async function fetchKlines(symbol, interval, limit = 1500) {
+  const url = `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`;
+  const res = await fetch(url);
+  const raw = await res.json();
+  return raw.map(k => ({
+    time: k[0] / 1000,
+    open: parseFloat(k[1]),
+    high: parseFloat(k[2]),
+    low: parseFloat(k[3]),
+    close: parseFloat(k[4]),
+    volume: parseFloat(k[5]),
+    buyVolume: parseFloat(k[9])
+  }));
+}
+
+function EMA(values, period) {
+  const k = 2 / (period + 1);
+  let ema = values[0];
+  return values.map(v => ema = v * k + ema * (1 - k));
+}
+
+function calculateScore(candle, ema50Value) {
+  let score = 0;
+  const pats = candle.patterns || [];
+  const bullish = ['Hammer', 'Inverted Hammer', 'Bullish Marubozu', 'Bullish Engulfing', 'Piercing Line', 'Morning Star', 'Morning Doji Star', 'Three White Soldiers', 'Three Inside Up', 'Three Outside Up', 'Rising Three Methods'];
+  const bearish = ['Hanging Man', 'Shooting Star', 'Bearish Marubozu', 'Bearish Engulfing', 'Dark Cloud Cover', 'Evening Star', 'Evening Doji Star', 'Three Black Crows', 'Three Inside Down', 'Three Outside Down', 'Falling Three Methods'];
+  pats.forEach(p => {
+    if (bullish.includes(p)) score += 2;
+    if (bearish.includes(p)) score -= 2;
+  });
+  const buyRatio = candle.buyVolume / candle.volume;
+  if (buyRatio > 0.6) score += 2;
+  if (buyRatio < 0.4) score -= 2;
+  if (candle.close > ema50Value) score += 1;
+  if (candle.close < ema50Value) score -= 1;
+  return score;
+}
+
+function connectWebSockets(symbol, interval) {
+  const sym = symbol.toLowerCase();
+  const tf = interval;
+  if (wsKline) wsKline.close();
+  wsKline = new WebSocket(`wss://fstream.binance.com/ws/${sym}@kline_${tf}`);
+  wsKline.onmessage = (event) => {
+    const msg = JSON.parse(event.data);
+    const k = msg.k;
+    const candle = {
+      time: k.t / 1000,
+      open: parseFloat(k.o),
+      high: parseFloat(k.h),
+      low: parseFloat(k.l),
+      close: parseFloat(k.c),
+      volume: parseFloat(k.v),
+      buyVolume: parseFloat(k.V)
+    };
+    if (!k.x) {
+      const lastCandle = data[data.length - 1];
+      if (lastCandle && lastCandle.time === candle.time) {
+        lastCandle.open = candle.open;
+        lastCandle.high = candle.high;
+        lastCandle.low = candle.low;
+        lastCandle.close = candle.close;
+        lastCandle.volume = candle.volume;
+        lastCandle.buyVolume = candle.buyVolume;
+        lastCandle.patterns = detectPatterns(data, data.length - 1);
+        candleSeries.update(lastCandle);
+        if (data.length >= 50) {
+          const closes = data.map(c => c.close);
+          const ema = EMA(closes, 50);
+          ema50Series.setData(data.map((c, i) => ({ time: c.time, value: ema[i] })));
+          const score = calculateScore(lastCandle, ema[ema.length - 1]);
+          renderSignal(lastCandle, score);
+        }
+      } else {
+        candle.patterns = detectPatterns(data, data.length);
+        data.push(candle);
+        candleSeries.update(candle);
+      }
+    } else {
+      candle.patterns = detectPatterns(data, data.length);
+      data.push(candle);
+      if (data.length > 4500) data.shift();
+      candleSeries.update(candle);
+      if (data.length >= 50) {
+        const closes = data.map(c => c.close);
+        const ema = EMA(closes, 50);
+        ema50Series.setData(data.map((c, i) => ({ time: c.time, value: ema[i] })));
+        const score = calculateScore(candle, ema[ema.length - 1]);
+        renderSignal(candle, score);
+      }
+    }
+  };
+  wsKline.onerror = (err) => {
+    console.error('WebSocket Kline error:', err);
+    wsKline.close();
+  };
+}
+
+function renderSignal(candle, score) {
+  const signal = score > 4 ? 'LONG' : score < -4 ? 'SHORT' : 'FLAT';
+  const cls = signal === 'LONG' ? 'long' : signal === 'SHORT' ? 'short' : 'flat';
+  document.getElementById('signal').innerHTML = `
+    Паттерны: ${candle.patterns?.join(', ') || '—'}<br>
+    Buy Ratio: ${(candle.buyVolume / candle.volume * 100).toFixed(1)}%<br>
+    Score: ${score}<br>
+    <b class="${cls}">→ ${signal}</b>
+  `;
+  updatePinbarGrid(symbol);
+}
+
+async function reloadChartOnly(symbol, interval) {
+  data = [];
+  if (candleSeries) candleSeries.setData([]);
+  if (ema50Series) ema50Series.setData([]);
+  if (wsKline) wsKline.close();
+  document.getElementById('status').textContent = '🔄 Загрузка нового таймфрейма...';
+  try {
+    const part1 = await fetchKlines(symbol, interval, 1500);
+    const part2 = await fetchKlines(symbol, interval, 1500);
+    const part3 = await fetchKlines(symbol, interval, 1500);
+    const all = [...part3, ...part2, ...part1];
+    const unique = Array.from(new Map(all.map(c => [c.time, c])).values());
+    data = unique.slice(-4500);
+    for (let i = 0; i < data.length; i++) {
+      data[i].patterns = detectPatterns(data, i);
+    }
+    candleSeries.setData(data);
+    await applyPriceFormatFromTicker(symbol);
+    if (data.length >= 50) {
+      const closes = data.map(c => c.close);
+      const ema = EMA(closes, 50);
+      ema50Series.setData(data.map((c, i) => ({ time: c.time, value: ema[i] })));
+    }
+    chart.timeScale().fitContent();
+    connectWebSockets(symbol, interval);
+    document.getElementById('status').textContent = `✅ График обновлён (${interval})`;
+    updatePinbarGrid(symbol);
+  } catch (e) {
+    console.error('Ошибка загрузки таймфрейма:', e);
+    document.getElementById('status').textContent = '❌ Ошибка при смене таймфрейма';
+  }
+}
+
+// === ФУНКЦИИ АВТОФИЛЬТРА И АВТОПОДСВЕТКИ ===
+function calculateSmartFilterThreshold() {
+  if (!depth.bids || !depth.asks) return 0;
+  const allBids = Object.entries(depth.bids).map(([p, q]) => parseFloat(q)).sort((a, b) => b - a);
+  const allAsks = Object.entries(depth.asks).map(([p, q]) => parseFloat(q)).sort((a, b) => b - a);
+  const bidThreshold = allBids.length > TARGET_ORDERS_COUNT ? allBids[TARGET_ORDERS_COUNT - 1] : 0;
+  const askThreshold = allAsks.length > TARGET_ORDERS_COUNT ? allAsks[TARGET_ORDERS_COUNT - 1] : 0;
+  return (bidThreshold + askThreshold) / 2;
+}
+function calculateAutoHighlightThreshold(minQty) {
+  if (!depth.bids || !depth.asks) return 0;
+  const filteredBids = Object.entries(depth.bids).filter(([_, q]) => parseFloat(q) >= minQty).map(([p, q]) => parseFloat(q));
+  const filteredAsks = Object.entries(depth.asks).filter(([_, q]) => parseFloat(q) >= minQty).map(([p, q]) => parseFloat(q));
+  const allVolumes = [...filteredBids, ...filteredAsks];
+  if (allVolumes.length === 0) return 0;
+  const avgVolume = allVolumes.reduce((sum, vol) => sum + vol, 0) / allVolumes.length;
+  const highlightCoef = parseFloat(document.getElementById('highlightCoefInput').value) || 1;
+  return avgVolume * highlightCoef;
+}
+function toggleSmartFilter() {
+  smartFilterActive = !smartFilterActive;
+  const minQtyInput = document.getElementById('minQtyInput');
+  const button = document.getElementById('smartFilterBtn');
+  if (smartFilterActive) {
+    button.textContent = 'Авто 50 ВКЛ';
+    button.classList.add('active');
+    minQtyInput.disabled = true;
+    applySmartFilter();
+  } else {
+    button.textContent = 'Авто 50 ВЫКЛ';
+    button.classList.remove('active');
+    minQtyInput.disabled = false;
+  }
+}
+function applySmartFilter() {
+  if (!smartFilterActive) return;
+  const threshold = calculateSmartFilterThreshold();
+  const minQtyInput = document.getElementById('minQtyInput');
+  const currentValue = parseFloat(minQtyInput.value) || 0;
+  if (threshold > currentValue) {
+    minQtyInput.value = threshold.toFixed(4);
+    if (autoHighlightActive) applyAutoHighlight();
+  }
+}
+function toggleAutoHighlight() {
+  autoHighlightActive = !autoHighlightActive;
+  const highlightQtyInput = document.getElementById('highlightQtyInput');
+  const button = document.getElementById('autoHighlightBtn');
+  if (autoHighlightActive) {
+    button.textContent = 'Авто подсветка ВКЛ';
+    button.classList.add('active');
+    highlightQtyInput.disabled = true;
+    applyAutoHighlight();
+  } else {
+    button.textContent = 'Авто подсветка ВЫКЛ';
+    button.classList.remove('active');
+    highlightQtyInput.disabled = false;
+  }
+}
+function applyAutoHighlight() {
+  if (!autoHighlightActive) return;
+  const minQty = parseFloat(document.getElementById('minQtyInput').value) || 0;
+  const threshold = calculateAutoHighlightThreshold(minQty);
+  const highlightQtyInput = document.getElementById('highlightQtyInput');
+  const currentValue = parseFloat(highlightQtyInput.value) || 0;
+  if (threshold > currentValue) {
+    highlightQtyInput.value = threshold.toFixed(4);
+  }
+}
+function createRow(type) {
+  const tr = document.createElement('tr');
+  tr.className = type;
+  ['age', 'price', 'qty', 'sum', 'deviation'].forEach(cls => {
+    const td = document.createElement('td');
+    td.className = cls;
+    tr.appendChild(td);
+  });
+  return tr;
+}
+function formatNumber(num) {
+  if (num >= 1000) return Math.floor(num).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  else if (num >= 1) return num.toFixed(2);
+  else if (num >= 0.0001) return num.toFixed(4);
+  else return num.toFixed(6);
+}
+function normalizePrice(price) {
+  return parseFloat(price).toFixed(8);
+}
+function getAgeString(startTime) {
+  if (!startTime) return '';
+  const delta = Date.now() - startTime;
+  if (delta < 0) return '';
+  const hr = Math.floor(delta / 3600000);
+  const min = Math.floor((delta % 3600000) / 60000);
+  const sec = Math.floor((delta % 60000) / 1000);
+  return `${hr.toString().padStart(2, '0')}:${min.toString().padStart(2, '0')}:${sec.toString().padStart(2, '0')}`;
+}
+function updateRow(row, priceStr, qtyStr, sum, deviation, highlightQty, type) {
+  const qty = parseFloat(qtyStr);
+  row.classList.toggle('highlight', qty >= highlightQty);
+  const normalizedPrice = normalizePrice(priceStr);
+  row.querySelector('td.price').textContent = priceStr;
+  row.querySelector('td.qty').textContent = qtyStr;
+  row.querySelector('td.sum').textContent = formatNumber(sum);
+  row.querySelector('td.deviation').textContent = deviation + '%';
+  const trackMap = type === 'ask' ? trackedTimestamps.asks : trackedTimestamps.bids;
+  if (qty >= highlightQty) {
+    if (!trackMap[normalizedPrice]) trackMap[normalizedPrice] = Date.now();
+    row.querySelector('td.age').textContent = getAgeString(trackMap[normalizedPrice]);
+  } else {
+    delete trackMap[normalizedPrice];
+    row.querySelector('td.age').textContent = '';
+  }
+}
+function getVolumesArray() {
+  return [...Object.values(depth.bids).map(parseFloat), ...Object.values(depth.asks).map(parseFloat)];
+}
+function average(arr) {
+  return arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0;
+}
+function updateStats() {
+  document.getElementById('avgVol').textContent = average(getVolumesArray()).toFixed(4);
+}
+function toggleAutoFilter() {
+  autoFilterActive = !autoFilterActive;
+  const minQtyInput = document.getElementById('minQtyInput');
+  const coef = parseFloat(document.getElementById('coefInput').value) || 1;
+  const button = document.getElementById('autoFilterBtn');
+  if (autoFilterActive) {
+    button.textContent = 'Авто фильтр ВКЛ';
+    button.classList.add('active');
+    minQtyInput.disabled = true;
+    autoFilterInterval = setInterval(() => {
+      const avg = average(getVolumesArray());
+      const autoValue = (avg * coef).toFixed(4);
+      minQtyInput.value = autoValue;
+      renderBook();
+    }, 1000);
+  } else {
+    button.textContent = 'Авто фильтр';
+    button.classList.remove('active');
+    minQtyInput.disabled = false;
+    clearInterval(autoFilterInterval);
+  }
+}
+function drawHighlightedLevels(basePrice) {
+  highlightedLines.forEach(line => candleSeries.removePriceLine(line));
+  highlightedLines = [];
+  const highlightQty = parseFloat(document.getElementById('highlightQtyInput').value) || 0;
+  if (highlightQty <= 0 || !candleSeries) return;
+  const levels = new Map();
+  Object.entries(depth.bids).forEach(([price, qty]) => {
+    const q = parseFloat(qty);
+    if (q >= highlightQty) {
+      const p = parseFloat(price);
+      if (!levels.has(p)) levels.set(p, { isBid: true, isAsk: false, qty: q });
+      else levels.get(p).isBid = true;
+    }
+  });
+  Object.entries(depth.asks).forEach(([price, qty]) => {
+    const q = parseFloat(qty);
+    if (q >= highlightQty) {
+      const p = parseFloat(price);
+      if (!levels.has(p)) levels.set(p, { isBid: false, isAsk: true, qty: q });
+      else levels.get(p).isAsk = true;
+    }
+  });
+  const levelArray = Array.from(levels.entries()).map(([price, info]) => ({ price, ...info })).sort((a, b) => b.price - a.price);
+  if (levelArray.length === 0) return;
+  const maxQty = Math.max(...levelArray.map(item => item.qty));
+  const minLineWidth = 1;
+  const maxLineWidth = 4;
+  levelArray.forEach(item => {
+    const { price, isBid, isAsk, qty } = item;
+    let color = '#ff9800';
+    if (isBid && !isAsk) color = '#4caf50';
+    else if (isAsk && !isBid) color = '#f44336';
+    const sumValue = price * qty;
+    const sumFormatted = formatNumber(sumValue);
+    let deviationPercent;
+    if (isBid && !isAsk) deviationPercent = ((basePrice - price) / basePrice * 100).toFixed(2);
+    else if (isAsk && !isBid) deviationPercent = ((price - basePrice) / basePrice * 100).toFixed(2);
+    else deviationPercent = Math.abs((price - basePrice) / basePrice * 100).toFixed(2);
+    const title = `${deviationPercent}% | ${sumFormatted}`;
+    let lineWidth = minLineWidth;
+    if (maxQty > 0) {
+      const normalizedQty = qty / maxQty;
+      lineWidth = minLineWidth + (maxLineWidth - minLineWidth) * normalizedQty;
+      lineWidth = Math.round(lineWidth * 10) / 10;
+    }
+    const line = candleSeries.createPriceLine({
+      price: price,
+      color: color,
+      lineWidth: lineWidth,
+      lineStyle: LightweightCharts.LineStyle.Dotted,
+      axisLabelVisible: true,
+      title: title
+    });
+    highlightedLines.push(line);
+  });
+}
+function renderBook() {
+  if (smartFilterActive) applySmartFilter();
+  if (autoHighlightActive) applyAutoHighlight();
+  const minQty = parseFloat(document.getElementById('minQtyInput').value) || 0;
+  const highlightQty = parseFloat(document.getElementById('highlightQtyInput').value) || 0;
+  const asks = Object.entries(depth.asks).filter(([_, q]) => parseFloat(q) >= minQty).sort((a, b) => parseFloat(a[0]) - parseFloat(b[0])).slice(0, maxRows);
+  const bids = Object.entries(depth.bids).filter(([_, q]) => parseFloat(q) >= minQty).sort((a, b) => parseFloat(b[0]) - parseFloat(a[0])).slice(0, maxRows);
+  bestAsk = asks.length ? parseFloat(asks[0][0]) : 0;
+  bestBid = bids.length ? parseFloat(bids[0][0]) : 0;
+  const basePrice = lastPrice || ((bestAsk + bestBid) / 2) || 1;
+  for (let i = 0; i < maxRows; i++) {
+    if (i < asks.length) {
+      const [p, q] = asks[i];
+      updateRow(askRows[i], p, q, parseFloat(p) * parseFloat(q), ((parseFloat(p) - basePrice) / basePrice * 100).toFixed(2), highlightQty, 'ask');
+    } else {
+      askRows[i].querySelectorAll('td').forEach(td => td.textContent = '');
+      askRows[i].classList.remove('highlight');
+    }
+    if (i < bids.length) {
+      const [p, q] = bids[i];
+      updateRow(bidRows[i], p, q, parseFloat(p) * parseFloat(q), ((basePrice - parseFloat(p)) / basePrice * 100).toFixed(2), highlightQty, 'bid');
+    } else {
+      bidRows[i].querySelectorAll('td').forEach(td => td.textContent = '');
+      bidRows[i].classList.remove('highlight');
+    }
+  }
+  updateStats();
+  document.getElementById('symbol').textContent = `${symbol.toUpperCase()} (текущая цена: ${basePrice})`;
+  drawHighlightedLevels(basePrice);
+}
+async function fetchInitialBook() {
+  try {
+    const baseUrl = 'https://fapi.binance.com/fapi/v1/depth';
+    const res = await fetch(`${baseUrl}?symbol=${symbol.toUpperCase()}&limit=1000`);
+    const data = await res.json();
+    lastUpdateId = data.lastUpdateId;
+    depth.bids = {};
+    depth.asks = {};
+    trackedTimestamps = { bids: {}, asks: {} };
+    data.bids.forEach(([p, q]) => { if (parseFloat(q) !== 0) depth.bids[p] = q; });
+    data.asks.forEach(([p, q]) => { if (parseFloat(q) !== 0) depth.asks[p] = q; });
+    renderBook();
+  } catch (e) {
+    console.error('Ошибка загрузки книги:', e);
+  }
+}
+function startDepthWebSocket() {
+  if (wsDepth) {
+    wsDepth.onclose = null;
+    wsDepth.onerror = null;
+    wsDepth.close();
+    wsDepth = null;
+  }
+  const wsUrl = `wss://fstream.binance.com/ws/${symbol}@depth@100ms`;
+  wsDepth = new WebSocket(wsUrl);
+  let updateBuffer = [];
+  let debounceTimer = null;
+  wsDepth.onmessage = (event) => {
+    const msg = JSON.parse(event.data);
+    if (msg.u <= lastUpdateId) return;
+    updateBuffer.push(msg);
+    if (!debounceTimer) {
+      debounceTimer = setTimeout(() => {
+        while (updateBuffer.length) {
+          const m = updateBuffer.shift();
+          m.b.forEach(([p, q]) => parseFloat(q) === 0 ? delete depth.bids[p] : depth.bids[p] = q);
+          m.a.forEach(([p, q]) => parseFloat(q) === 0 ? delete depth.asks[p] : depth.asks[p] = q);
+          lastUpdateId = m.u;
+        }
+        renderBook();
+        debounceTimer = null;
+      }, 1000);
+    }
+  };
+  wsDepth.onclose = () => {
+    if (!reconnectingDepth) {
+      reconnectingDepth = true;
+      setTimeout(() => {
+        reconnectingDepth = false;
+        startDepthWebSocket();
+      }, 3000);
+    }
+  };
+  wsDepth.onerror = (err) => {
+    console.error('WebSocket Depth error:', err);
+    wsDepth.close();
+  };
+}
+function startTradesWebSocket() {
+  if (wsTrades) {
+    wsTrades.onclose = null;
+    wsTrades.onerror = null;
+    wsTrades.close();
+    wsTrades = null;
+  }
+  const wsUrlTrades = `wss://fstream.binance.com/ws/${symbol}@aggTrade`;
+  wsTrades = new WebSocket(wsUrlTrades);
+  let lastTradeProcessTime = 0;
+  wsTrades.onmessage = (event) => {
+    const now = Date.now();
+    if (now - lastTradeProcessTime < 1000) return;
+    lastTradeProcessTime = now;
+    const msg = JSON.parse(event.data);
+    lastPrice = parseFloat(msg.p);
+    renderBook();
+  };
+  wsTrades.onclose = () => {
+    if (!reconnectingTrades) {
+      reconnectingTrades = true;
+      setTimeout(() => {
+        reconnectingTrades = false;
+        startTradesWebSocket();
+      }, 3000);
+    }
+  };
+  wsTrades.onerror = (err) => {
+    console.error('WebSocket Trades error:', err);
+    wsTrades.close();
+  };
+}
+
+// === ИСПРАВЛЕННАЯ ФУНКЦИЯ: ПОЛНЫЙ СБРОС СТАКАНА ===
+function startOrderBook(sym) {
+  // === 1. ЗАКРЫВАЕМ СТАРЫЕ WEBSOCKET СОЕДИНЕНИЯ ===
+  if (wsDepth) {
+    wsDepth.onclose = null;
+    wsDepth.onerror = null;
+    wsDepth.close();
+    wsDepth = null;
+  }
+  if (wsTrades) {
+    wsTrades.onclose = null;
+    wsTrades.onerror = null;
+    wsTrades.close();
+    wsTrades = null;
+  }
+  
+  // === 2. СБРАСЫВАЕМ ВСЕ ДАННЫЕ ===
+  symbol = sym.toLowerCase();
+  lastPrice = 0;
+  depth = { bids: {}, asks: {} };
+  trackedTimestamps = { bids: {}, asks: {} };
+  lastUpdateId = 0;
+  bestBid = 0;
+  bestAsk = 0;
+  
+  // === 3. ОБНУЛЯЕМ ВИЗУАЛЬНЫЕ ДАННЫЕ ===
+  document.getElementById('symbol').textContent = symbol.toUpperCase();
+  askRows.forEach(row => {
+    row.querySelectorAll('td').forEach(td => td.textContent = '');
+    row.classList.remove('highlight');
+  });
+  bidRows.forEach(row => {
+    row.querySelectorAll('td').forEach(td => td.textContent = '');
+    row.classList.remove('highlight');
+  });
+  
+  // === 4. СБРАСЫВАЕМ ЛИНИИ НА ГРАФИКЕ ===
+  if (highlightedLines.length > 0 && candleSeries) {
+    highlightedLines.forEach(line => candleSeries.removePriceLine(line));
+    highlightedLines = [];
+  }
+  
+  // === 5. ЗАГРУЖАЕМ НОВЫЕ ДАННЫЕ ===
+  fetchInitialBook();
+  startDepthWebSocket();
+  startTradesWebSocket();
+  
+  // === 6. ОБНОВЛЯЕМ ПИНБАРЫ ===
+  updatePinbarGrid(sym);
+}
+
+// === ИСПРАВЛЕННАЯ ФУНКЦИЯ СБРОСА ПАНЕЛИ ===
+function resetOrderBookPanel() {
+  document.getElementById('minQtyInput').value = '0';
+  document.getElementById('highlightQtyInput').value = '0';
+  document.getElementById('coefInput').value = '1';
+  document.getElementById('highlightCoefInput').value = '1';
+  document.getElementById('avgVol').textContent = '0';
+  document.getElementById('signal').innerHTML = '—';
+  
+  askRows.forEach(row => {
+    row.querySelectorAll('td').forEach(td => td.textContent = '');
+    row.classList.remove('highlight');
+  });
+  bidRows.forEach(row => {
+    row.querySelectorAll('td').forEach(td => td.textContent = '');
+    row.classList.remove('highlight');
+  });
+  
+  depth = { bids: {}, asks: {} };
+  trackedTimestamps = { bids: {}, asks: {} };
+  lastUpdateId = 0;
+  bestBid = 0;
+  bestAsk = 0;
+  lastPrice = 0;
+  
+  autoFilterActive = false;
+  smartFilterActive = false;
+  autoHighlightActive = false;
+  document.getElementById('autoFilterBtn').textContent = 'Авто фильтр';
+  document.getElementById('autoFilterBtn').classList.remove('active');
+  document.getElementById('smartFilterBtn').textContent = 'Авто 50 ВЫКЛ';
+  document.getElementById('smartFilterBtn').classList.remove('active');
+  document.getElementById('autoHighlightBtn').textContent = 'Авто подсветка ВЫКЛ';
+  document.getElementById('autoHighlightBtn').classList.remove('active');
+  document.getElementById('minQtyInput').disabled = false;
+  document.getElementById('highlightQtyInput').disabled = false;
+  
+  if (autoFilterInterval) {
+    clearInterval(autoFilterInterval);
+    autoFilterInterval = null;
+  }
+  
+  if (highlightedLines.length > 0 && candleSeries) {
+    highlightedLines.forEach(line => candleSeries.removePriceLine(line));
+    highlightedLines = [];
+  }
+  
+  // === ВАЖНО: Закрываем старые WebSocket соединения ===
+  if (wsDepth) {
+    wsDepth.onclose = null;
+    wsDepth.onerror = null;
+    wsDepth.close();
+    wsDepth = null;
+  }
+  if (wsTrades) {
+    wsTrades.onclose = null;
+    wsTrades.onerror = null;
+    wsTrades.close();
+    wsTrades = null;
+  }
+  
+  // === Сброс сетки пинбаров ===
+  document.querySelectorAll('.pinbar-cell .status').forEach(el => {
+    el.innerHTML = '<span class="none">⚪</span>';
+  });
+  document.querySelectorAll('.pinbar-cell .age').forEach(el => el.textContent = '');
+}
+
+function enableDefaultFilters() {
+  if (!autoFilterActive) toggleAutoFilter();
+  if (!smartFilterActive) toggleSmartFilter();
+  if (!autoHighlightActive) toggleAutoHighlight();
+}
+function exportOrderBook() {
+  const minQty = parseFloat(document.getElementById('minQtyInput').value) || 0;
+  const basePrice = lastPrice || ((bestAsk + bestBid) / 2) || 1;
+  function getAgeStringForExport(priceStr, type) {
+    const normalizedPrice = parseFloat(priceStr).toFixed(8);
+    const trackMap = type === 'ask' ? trackedTimestamps.asks : trackedTimestamps.bids;
+    const ts = trackMap[normalizedPrice];
+    if (!ts) return '';
+    const delta = Date.now() - ts;
+    if (delta < 0) return '';
+    const hr = Math.floor(delta / 3600000);
+    const min = Math.floor((delta % 3600000) / 60000);
+    const sec = Math.floor((delta % 60000) / 1000);
+    return `${hr.toString().padStart(2, '0')}:${min.toString().padStart(2, '0')}:${sec.toString().padStart(2, '0')}`;
+  }
+  let text = `Стакан для ${symbol.toUpperCase()} (Мин. кол-во: ${minQty})\n`;
+  text += `Текущая цена: ${basePrice}\n`;
+  text += '----- ASK -----\n⏱\tЦена\tКол-во\tСумма\t%\n';
+  Object.entries(depth.asks).filter(([_, q]) => parseFloat(q) >= minQty).sort((a, b) => parseFloat(a[0]) - parseFloat(b[0])).forEach(([p, q]) => {
+    const sum = (parseFloat(p) * parseFloat(q)).toFixed(4);
+    const ageStr = getAgeStringForExport(p, 'ask');
+    const deviation = (((parseFloat(p) - basePrice) / basePrice) * 100).toFixed(2);
+    text += `${ageStr}\t${p}\t${q}\t${sum}\t${deviation}\n`;
+  });
+  text += '\n----- BID -----\n⏱\tЦена\tКол-во\tСумма\t%\n';
+  Object.entries(depth.bids).filter(([_, q]) => parseFloat(q) >= minQty).sort((a, b) => parseFloat(b[0]) - parseFloat(a[0])).forEach(([p, q]) => {
+    const sum = (parseFloat(p) * parseFloat(q)).toFixed(4);
+    const ageStr = getAgeStringForExport(p, 'bid');
+    const deviation = (((basePrice - parseFloat(p)) / basePrice) * 100).toFixed(2);
+    text += `${ageStr}\t${p}\t${q}\t${sum}\t${deviation}\n`;
+  });
+  const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${symbol.toUpperCase()}_orderbook.txt`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+document.getElementById('loadOrderBookBtn').onclick = () => {
+  const inputSymbol = document.getElementById('symbolInput').value.trim().toLowerCase();
+  if (!inputSymbol) return;
+  startOrderBook(inputSymbol);
+};
+document.getElementById('autoFilterBtn').onclick = toggleAutoFilter;
+document.getElementById('exportBtn').onclick = exportOrderBook;
+document.getElementById('smartFilterBtn').onclick = toggleSmartFilter;
+document.getElementById('autoHighlightBtn').onclick = toggleAutoHighlight;
+const togglePanelBtn = document.getElementById('togglePanelBtn');
+const controls = document.getElementById('controls');
+togglePanelBtn.onclick = () => {
+  if (controls.style.display === 'none') {
+    controls.style.display = 'flex';
+    togglePanelBtn.textContent = 'Скрыть настройки';
+  } else {
+    controls.style.display = 'none';
+    togglePanelBtn.textContent = 'Настройки стакана';
+  }
+};
+const toggleOrderBookBtn = document.getElementById('toggleOrderBookBtn');
+let isOrderBookVisible = true;
+toggleOrderBookBtn.onclick = () => {
+  const panel = document.getElementById('orderbook-panel');
+  isOrderBookVisible = !isOrderBookVisible;
+  if (isOrderBookVisible) {
+    panel.classList.remove('hidden');
+  } else {
+    panel.classList.add('hidden');
+  }
+  setTimeout(() => {
+    if (chart) {
+      const container = document.getElementById('chart-container');
+      chart.applyOptions({
+        width: container.clientWidth,
+        height: container.clientHeight
+      });
+    }
+  }, 50);
+};
+async function start() {
+  document.getElementById('status').textContent = '';
+  
+  // === ВАЖНО: Сначала полный сброс, потом загрузка ===
+  resetOrderBookPanel();
+  
+  const sym = document.getElementById('symbolInput').value.toUpperCase();
+  const interval = document.getElementById('tf').value;
+  if (!allSymbols.includes(sym)) {
+    if (!sym.match(/^[A-Z0-9]{5,}$/)) {
+      document.getElementById('status').textContent = 'Неверный формат символа';
+      return;
+    }
+  }
+  
+  // Сброс графика
+  data = [];
+  if (candleSeries) candleSeries.setData([]);
+  if (ema50Series) ema50Series.setData([]);
+  
+  // Загрузка новых данных
+  await loadHistory(sym, interval);
+  connectWebSockets(sym, interval);
+  
+  // === Запуск стакана с полной очисткой ===
+  startOrderBook(sym);
+  
+  setTimeout(() => {
+    enableDefaultFilters();
+  }, 1500);
+}
+async function loadHistory(symbol, interval) {
+  document.getElementById('status').textContent = 'Загрузка истории...';
+  try {
+    const part1 = await fetchKlines(symbol, interval, 1500);
+    const part2 = await fetchKlines(symbol, interval, 1500);
+    const part3 = await fetchKlines(symbol, interval, 1500);
+    const all = [...part3, ...part2, ...part1];
+    const unique = Array.from(new Map(all.map(c => [c.time, c])).values());
+    data = unique.slice(-4500);
+    for (let i = 0; i < data.length; i++) {
+      data[i].patterns = detectPatterns(data, i);
+    }
+    candleSeries.setData(data);
+    await applyPriceFormatFromTicker(symbol);
+    if (data.length >= 50) {
+      const closes = data.map(c => c.close);
+      const ema = EMA(closes, 50);
+      ema50Series.setData(data.map((c, i) => ({ time: c.time, value: ema[i] })));
+    }
+    chart.timeScale().fitContent();
+    document.getElementById('status').textContent = '✅ Готово';
+  } catch (e) {
+    console.error('Ошибка загрузки истории:', e);
+    document.getElementById('status').textContent = '❌ Ошибка загрузки данных';
+  }
+}
+document.addEventListener('DOMContentLoaded', () => {
+  const asksTableBody = document.querySelector('#asks tbody');
+  const bidsTableBody = document.querySelector('#bids tbody');
+  for (let i = 0; i < maxRows; i++) {
+    const askRow = createRow('ask');
+    asksTableBody.appendChild(askRow);
+    askRows.push(askRow);
+    const bidRow = createRow('bid');
+    bidsTableBody.appendChild(bidRow);
+    bidRows.push(bidRow);
+  }
+  if (initChart()) {
+    loadSymbols().then(() => {
+      setTimeout(() => {
+        document.getElementById('symbolInput').value = 'ETHUSDT';
+        document.getElementById('tf').value = '5m';
+        start();
+      }, 500);
+    });
+  }
+  document.getElementById('tf').addEventListener('change', () => {
+    const sym = document.getElementById('symbolInput').value.trim().toUpperCase();
+    const interval = document.getElementById('tf').value;
+    if (sym && (allSymbols.includes(sym) || sym.match(/^[A-Z0-9]{5,}$/))) {
+      reloadChartOnly(sym, interval);
+    }
+  });
+});
+</script>
+</body>
+</html>
