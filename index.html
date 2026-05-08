@@ -888,7 +888,8 @@ function connectWebSockets(symbol, interval) {
   const sym = symbol.toLowerCase();
   const tf = interval;
   if (wsKline) wsKline.close();
-  wsKline = new WebSocket(`wss://fstream.binance.com/ws/${sym}@kline_${tf}`);
+  // === MIGRATION: klines → /market endpoint ===
+  wsKline = new WebSocket(`wss://fstream.binance.com/market/ws/${sym}@kline_${tf}`);
   wsKline.onmessage = (event) => {
     const msg = JSON.parse(event.data);
     const k = msg.k;
@@ -1243,7 +1244,8 @@ function startDepthWebSocket() {
     wsDepth.close();
     wsDepth = null;
   }
-  const wsUrl = `wss://fstream.binance.com/ws/${symbol}@depth@100ms`;
+  // === MIGRATION: depth → /public endpoint (high-frequency public data) ===
+  const wsUrl = `wss://fstream.binance.com/public/ws/${symbol}@depth@100ms`;
   wsDepth = new WebSocket(wsUrl);
   let updateBuffer = [];
   let debounceTimer = null;
@@ -1285,7 +1287,8 @@ function startTradesWebSocket() {
     wsTrades.close();
     wsTrades = null;
   }
-  const wsUrlTrades = `wss://fstream.binance.com/ws/${symbol}@aggTrade`;
+  // === MIGRATION: aggTrade → /market endpoint ===
+  const wsUrlTrades = `wss://fstream.binance.com/market/ws/${symbol}@aggTrade`;
   wsTrades = new WebSocket(wsUrlTrades);
   let lastTradeProcessTime = 0;
   wsTrades.onmessage = (event) => {
